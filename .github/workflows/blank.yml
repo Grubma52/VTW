@@ -57,7 +57,10 @@ jobs:
           git clone --quiet --depth=1 https://github.com/vlang/v $vdir
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Set-Location $vdir
-          & "$vdir\make.bat" -msvc
+          # Recent V versions renamed make.bat to makev.bat; support both
+          $script = if (Test-Path "$vdir\makev.bat") { "$vdir\makev.bat" } else { "$vdir\make.bat" }
+          Write-Host "Building V with $script"
+          & $script -msvc
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Test-Path "$vdir\v.exe")) { Write-Error "v.exe was not built"; exit 1 }
           Add-Content -Path $env:GITHUB_PATH -Value $vdir
