@@ -1,0 +1,93 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux
+          - target: linux-x86_64
+            runner: ubuntu-latest
+            ext: ""
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+            ext: ""
+          # macOS
+          - target: macos-x86_64
+            runner: macos-15-intel
+            ext: ""
+          - target: macos-arm64
+            runner: macos-latest
+            ext: ""
+          # Windows
+          - target: windows-x86_64
+            runner: windows-latest
+            ext: ".exe"
+          - target: windows-arm64
+            runner: windows-11-arm
+            ext: ".exe"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install V (Linux / macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          git clone --depth=1 https://github.com/vlang/v "${{ runner.temp }}/v"
+          cd "${{ runner.temp }}/v"
+          make
+          echo "${{ runner.temp }}/v" >> "$GITHUB_PATH"
+
+      - name: Install V (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          git clone --depth=1 https://github.com/vlang/v "${{ runner.temp }}\v"
+          cd /d "${{ runner.temp }}\v"
+          call make.bat -msvc
+          echo ${{ runner.temp }}\v>> "%GITHUB_PATH%"
+
+      - name: Show V version
+        shell: bash
+        run: v version
+
+      - name: Build
+        shell: bash
+        run: |
+          mkdir -p dist
+          v -prod -o "dist/main-${{ matrix.target }}${{ matrix.ext }}" main.v
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: main-${{ matrix.target }}
+          path: dist/main-${{ matrix.target }}${{ matrix.ext }}
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
